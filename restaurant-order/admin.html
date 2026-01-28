@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - Control de Menú</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .nav-admin { display: flex; gap: 10px; margin-bottom: 20px; }
+        .btn-nav { flex: 1; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; text-align: center; text-decoration: none; font-size: 0.9rem; display: flex; align-items: center; justify-content: center; }
+        .btn-gestion { background: #4262f0; color: white; }
+        .btn-logout { background: #ff4d4f; color: white; flex: 0.2; }
+        .form-group { background: var(--card); padding: 1.5rem; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 2rem; }
+        select, input, textarea { width: 100%; padding: 10px; margin: 8px 0; border-radius: 8px; border: 1px solid #ddd; display: block; }
+    </style>
+</head>
+<body>
+    <header><h1>⚙️ Administrador</h1></header>
+    <main style="grid-template-columns: 1fr;">
+        <section id="loginAdmin">
+            <h2>🔐 Acceso Restringido</h2>
+            <input type="password" id="passInput" placeholder="Contraseña">
+            <button class="btn-principal" onclick="validarAcceso()">Entrar al Panel</button>
+        </section>
+
+        <section id="panelAdmin" style="display: none;">
+            <div class="nav-admin">
+                <a href="gestion.html" class="btn-nav btn-gestion">🔔 GESTIÓN DE PEDIDOS</a>
+                <button onclick="cerrarSesion()" class="btn-nav btn-logout">🚪</button>
+            </div>
+
+            <div class="form-group">
+                <h2>➕ Nuevo Producto</h2>
+                <input id="p-nombre" placeholder="Nombre (ej: Super Burger)">
+                <input id="p-precio" type="number" placeholder="Precio (ej: 18000)">
+                <label>Categoría:</label>
+                <select id="p-categoria">
+                    <option value="Hamburguesas">Hamburguesas 🍔</option>
+                    <option value="Pizzas">Pizzas 🍕</option>
+                    <option value="Perros Calientes">Perros Calientes 🌭</option>
+                    <option value="Salchipapas">Salchipapas 🍟</option>
+                    <option value="Bebidas">Bebidas 🥤</option>
+                </select>
+                <textarea id="p-desc" placeholder="Descripción..."></textarea>
+                <input id="p-img" type="file" accept="image/*">
+                <button class="btn-principal" onclick="agregarProducto()">Guardar Producto</button>
+            </div>
+            
+            <h2>🗑️ Inventario Actual</h2>
+            <div id="lista-admin" class="lista-grid"></div>
+        </section>
+    </main>
+
+    <script>
+        const CLAVE = "2026";
+        let productos = JSON.parse(localStorage.getItem('productos')) || [];
+
+        function validarAcceso() {
+            if(document.getElementById('passInput').value === CLAVE) {
+                sessionStorage.setItem('admin_auth', 'true');
+                mostrarPanel();
+            } else alert("Error ❌");
+        }
+
+        function mostrarPanel() {
+            document.getElementById('loginAdmin').style.display = 'none';
+            document.getElementById('panelAdmin').style.display = 'block';
+            renderAdmin();
+        }
+
+        function cerrarSesion() { sessionStorage.removeItem('admin_auth'); location.reload(); }
+        if(sessionStorage.getItem('admin_auth') === 'true') mostrarPanel();
+
+        function agregarProducto() {
+            const n = document.getElementById('p-nombre').value;
+            const p = document.getElementById('p-precio').value;
+            const c = document.getElementById('p-categoria').value;
+            const d = document.getElementById('p-desc').value;
+            const f = document.getElementById('p-img').files[0];
+
+            if(!n || !p || !f) return alert("Faltan datos");
+
+            const reader = new FileReader();
+            reader.readAsDataURL(f);
+            reader.onload = () => {
+                productos.push({ nombre: n, precio: parseInt(p), categoria: c, desc: d, img: reader.result });
+                localStorage.setItem('productos', JSON.stringify(productos));
+                renderAdmin();
+                alert("¡Guardado!");
+            };
+        }
+
+        function renderAdmin() {
+            const lista = document.getElementById('lista-admin');
+            lista.innerHTML = '';
+            productos.forEach((prod, i) => {
+                lista.innerHTML += `
+                <div style="background:#fff; padding:10px; margin-bottom:10px; display:flex; align-items:center; border-radius:10px; border:1px solid #eee;">
+                    <img src="${prod.img}" width="50" height="50" style="object-fit:cover; border-radius:5px;">
+                    <div style="flex:1; margin-left:15px;">
+                        <strong>${prod.nombre}</strong><br><small>${prod.categoria}</small>
+                    </div>
+                    <button onclick="eliminar(${i})" style="color:red; background:none; border:none; cursor:pointer;">Eliminar</button>
+                </div>`;
+            });
+        }
+
+        function eliminar(i) {
+            if(confirm("¿Eliminar?")) { productos.splice(i, 1); localStorage.setItem('productos', JSON.stringify(productos)); renderAdmin(); }
+        }
+    </script>
+</body>
+</html>

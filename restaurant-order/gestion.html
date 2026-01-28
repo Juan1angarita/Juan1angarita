@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestión de Pedidos - Restaurante</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Estilos específicos para las tarjetas de pedido */
+        .contenedor-pedidos {
+            display: grid;
+            gap: 1.5rem;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            padding: 10px;
+        }
+
+        .card-pedido {
+            background: var(--card);
+            border-radius: 16px;
+            padding: 1.5rem;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+            border-top: 6px solid #ccc;
+            transition: 0.3s;
+        }
+
+        /* Colores según estado */
+        .status-preparacion { border-color: #ffc107; } /* Amarillo */
+        .status-enviado { border-color: #4262f0; }    /* Azul */
+        .status-entregado { border-color: #25d366; opacity: 0.8; } /* Verde */
+
+        .header-pedido {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+
+        .info-cliente {
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+            line-height: 1.5;
+        }
+
+        .lista-items {
+            background: rgba(0,0,0,0.03);
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+        }
+
+        .botones-accion {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .btn-status {
+            flex: 1;
+            padding: 8px 4px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.75rem;
+            color: white;
+            transition: 0.2s;
+        }
+
+        .btn-preparar { background: #ffc107; color: #333; }
+        .btn-enviar { background: #4262f0; }
+        .btn-entregar { background: #25d366; }
+        .btn-borrar { background: #ff4d4f; margin-top: 10px; width: 100%; }
+
+        .btn-status:hover { opacity: 0.8; transform: scale(1.02); }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🔔 Gestión de Pedidos</h1>
+        <p>Control de cocina y despachos en tiempo real</p>
+    </header>
+
+    <main style="grid-template-columns: 1fr;">
+        <div id="contenedor-gestion" class="contenedor-pedidos">
+            </div>
+    </main>
+
+    <audio id="audio-notificacion" src="https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3"></audio>
+
+    <script>
+        let cantidadPedidosAnterior = 0;
+
+        function cargarPedidos() {
+            const pedidos = JSON.parse(localStorage.getItem('gestion_pedidos')) || [];
+            const contenedor = document.getElementById('contenedor-gestion');
+            
+            // Sonido si llega un pedido nuevo
+            if (pedidos.length > cantidadPedidosAnterior) {
+                document.getElementById('audio-notificacion').play().catch(e => console.log("Esperando interacción para audio"));
+                cantidadPedidosAnterior = pedidos.length;
+            }
+
+            if (pedidos.length === 0) {
+                contenedor.innerHTML = `<div style="text-align:center; grid-column:1/-1; padding:50px;">
+                    <h2>No hay pedidos pendientes 🍕</h2>
+                    <p>Los pedidos que hagan los clientes aparecerán aquí automáticamente.</p>
+                </div>`;
+                return;
+            }
+
+            contenedor.innerHTML = '';
+
+            // Mostrar los más recientes primero
+            [...pedidos].reverse().forEach((p) => {
+                const claseEstado = p.estado === 'En preparación' ? 'status-preparacion' : (p.estado === 'Enviado' ? 'status-enviado' : 'status-entregado');
+                
+                contenedor.innerHTML += `
+                    <div class="card-pedido ${claseEstado}">
+                        <div class="header-pedido">
+                            <div>
+                                <h3 style="margin:0;">ORDEN #${p.id}</h3>
+                                <small>${p.fecha}</small>
+                            </div>
+                            <span style="background:#eee; padding:4px 8px; border-radius:5px; font-size:0.7rem; font-weight:bold;">${p.estado.toUpperCase()}</span>
+                        </div>
+
+                        <div class="info-cliente">
+                            <strong>👤 Cliente:</strong> ${p.cliente}<br>
+                            <strong>📞 Tel:</strong> ${p.telefono}<br>
+                            <strong>📍 Dir:</strong> ${p.direccion}<br>
+                            <strong>💳 Pago:</strong> ${p.metodo}
+                        </div>
+
+                        <div class="lista-items">
+                            ${p.items.map(item => `• ${item.nombre} x${item.cant}`).join('<br>')}
+                        </div>
+
+                        ${p.nota ? `<p style="font-size:0.8rem; color:#d63031;"><strong>Nota:</strong> ${p.nota}</p>` : ''}
+                        
+                        <h3 style="margin:10px 0; color:var(--primary);">TOTAL: ${p.total}</h3>
+
+                        <div class="botones-accion">
+                            <button class="btn-status btn-preparar" onclick="cambiarEstado(${p.id}, 'En preparación')">COCINAR</button>
+                            <button class="btn-status btn-enviar" onclick="cambiarEstado(${p.id}, 'Enviado')">ENVIAR 🛵</button>
+                            <button class="btn-status btn-entregar" onclick="cambiarEstado(${p.id}, 'Entregado')">ENTREGAR ✅</button>
+                        </div>
+                        
+                        <button class="btn-status btn-borrar" onclick="eliminarPedido(${p.id})">BORRAR REGISTRO</button>
+                    </div>
+                `;
+            });
+        }
+
+        function cambiarEstado(id, nuevoEstado) {
+            let pedidos = JSON.parse(localStorage.getItem('gestion_pedidos')) || [];
+            const index = pedidos.findIndex(p => p.id === id);
+            
+            if (index !== -1) {
+                pedidos[index].estado = nuevoEstado;
+                localStorage.setItem('gestion_pedidos', JSON.stringify(pedidos));
+                cargarPedidos();
+            }
+        }
+
+        function eliminarPedido(id) {
+            if(confirm("¿Estás seguro de eliminar este pedido del historial?")) {
+                let pedidos = JSON.parse(localStorage.getItem('gestion_pedidos')) || [];
+                pedidos = pedidos.filter(p => p.id !== id);
+                localStorage.setItem('gestion_pedidos', JSON.stringify(pedidos));
+                cantidadPedidosAnterior = pedidos.length;
+                cargarPedidos();
+            }
+        }
+
+        // Refresco automático cada 4 segundos
+        setInterval(cargarPedidos, 4000);
+        
+        // Carga inicial
+        window.onload = cargarPedidos;
+    </script>
+</body>
+</html>

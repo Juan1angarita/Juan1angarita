@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Mi Restaurante - Menú</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .controles-item { display: flex; align-items: center; gap: 15px; padding: 5px 0; }
+        .btn-mini { 
+            width: 38px; height: 38px; border-radius: 10px; border: 1px solid #ddd; 
+            background: #f8f9fa; cursor: pointer; font-weight: bold; font-size: 1.2rem; 
+            display: flex; align-items: center; justify-content: center; transition: all 0.2s;
+        }
+        .btn-mini:active { transform: scale(0.9); }
+        .btn-restar { color: #ff4d4f; border-color: #ffccc7; }
+        .btn-sumar { color: #25d366; border-color: #b7eb8f; }
+        .cantidad-texto { font-size: 1.1rem; font-weight: bold; min-width: 20px; text-align: center; }
+        .cat-titulo { grid-column: 1/-1; border-bottom: 2px solid var(--primary); padding: 10px 0; margin-top: 25px; color: var(--primary); font-size: 1.5rem; }
+        
+        /* ESTILOS DE PRODUCTOS */
+        .producto { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: white; border-radius: 15px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .contenido-info { flex: 1; padding-right: 10px; }
+        .contenido-info h3 { margin: 0; font-size: 1.1rem; }
+        .descripcion-prod { font-size: 0.85rem; color: #666; margin: 4px 0; }
+        .precio { font-weight: bold; color: var(--primary); margin-top: 5px; font-size: 1rem; }
+        .lado-derecho { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .lado-derecho img { width: 80px; height: 80px; object-fit: cover; border-radius: 12px; }
+
+        /* CARRITO FLOTANTE INFERIOR */
+        #carrito-flotante {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background: var(--primary); color: white;
+            padding: 15px 25px; display: none; /* Se activa con JS */
+            justify-content: space-between; align-items: center;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.2);
+            z-index: 1000; border-radius: 20px 20px 0 0;
+            cursor: pointer;
+        }
+
+        .btn-ver-pedido {
+            background: white; color: var(--primary);
+            border: none; padding: 8px 15px; border-radius: 10px;
+            font-weight: bold; text-transform: uppercase; font-size: 0.8rem;
+        }
+
+        /* Ajuste para que el menú no quede tapado por la barra */
+        main { padding-bottom: 80px; }
+
+        .badge-tiempo { background: #fff3cd; color: #856404; padding: 5px 15px; border-radius: 20px; font-weight: bold; border: 1px solid #ffeeba; }
+    </style>
+</head>
+<body>
+    <header><h1>Mi Restaurante</h1></header>
+
+    <main>
+        <section id="vista-menu">
+            <div class="lista-grid" id="contenedor-productos"></div>
+            
+            <aside id="pedido" style="margin-top: 30px; background: #fdfdfd; padding: 20px; border-radius: 20px; border: 1px solid #eee;">
+                <h2>Confirmar Pedido</h2>
+                <div id="items-carrito"></div>
+                <h3 id="total-pago" style="font-size: 1.5rem; color: var(--primary); text-align: right;">Total: $0</h3>
+                <div id="datos-cliente">
+                    <input type="text" id="cliente-nombre" placeholder="Nombre completo">
+                    <input type="tel" id="cliente-tel" placeholder="Tu WhatsApp (Ej: 300...)">
+                    <input type="text" id="cliente-dir" placeholder="Dirección de entrega">
+                    <select id="metodopago">
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Transferencia">Transferencia</option>
+                    </select>
+                    <textarea id="cliente-nota" placeholder="¿Instrucciones especiales?"></textarea>
+                </div>
+                <button class="btn-principal" onclick="enviarAlRestaurante()">Confirmar Pedido</button>
+            </aside>
+        </section>
+
+        <div id="carrito-flotante" onclick="document.getElementById('pedido').scrollIntoView({behavior: 'smooth'})">
+            <div>
+                <span id="cant-items-flotante" style="background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 5px; margin-right: 10px;">0</span>
+                <strong>Ver mi pedido</strong>
+            </div>
+            <strong id="total-flotante">$0</strong>
+            <button class="btn-ver-pedido">Confirmar</button>
+        </div>
+
+        <section id="vista-estado" style="display: none; text-align: center;">
+            <div style="background: white; padding: 2.5rem; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); max-width: 400px; margin: auto;">
+                <div id="icono-estado" style="font-size: 5rem;">🍳</div>
+                <h2 id="estado-texto">En preparación</h2>
+                <div class="badge-tiempo" id="tiempo-entrega">30 - 45 min</div>
+                <p id="orden-id" style="font-weight: bold; color: #777; margin: 20px 0;"></p>
+                <button class="btn-principal" onclick="location.reload()" style="background:#666;">Volver al menú</button>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let carrito = [];
+        let idPedidoActual = null;
+
+        function render() {
+            const productos = JSON.parse(localStorage.getItem('productos')) || [];
+            const contenedor = document.getElementById('contenedor-productos');
+            contenedor.innerHTML = '';
+            const categorias = [...new Set(productos.map(p => p.categoria))];
+            
+            categorias.forEach(cat => {
+                contenedor.innerHTML += `<h2 class="cat-titulo">${cat}</h2>`;
+                productos.filter(p => p.categoria === cat).forEach(p => {
+                    contenedor.innerHTML += `
+                    <div class="producto">
+                        <div class="contenido-info">
+                            <h3>${p.nombre}</h3>
+                            <p class="descripcion-prod">${p.desc || 'Receta clásica'}</p>
+                            <p class="precio">$${p.precio.toLocaleString()}</p>
+                        </div>
+                        <div class="lado-derecho">
+                            <img src="${p.img}">
+                            <button class="btn-agregar" onclick="agregar('${p.nombre}', ${p.precio})">+</button>
+                        </div>
+                    </div>`;
+                });
+            });
+        }
+
+        function agregar(n, p) {
+            const item = carrito.find(c => c.nombre === n);
+            item ? item.cant++ : carrito.push({ nombre: n, precio: p, cant: 1 });
+            actualizar();
+        }
+
+        function restar(n) {
+            const i = carrito.findIndex(c => c.nombre === n);
+            if(i > -1) { 
+                carrito[i].cant--; 
+                if(carrito[i].cant <= 0) carrito.splice(i, 1); 
+            }
+            actualizar();
+        }
+
+        function actualizar() {
+            const lista = document.getElementById('items-carrito');
+            const barraFlotante = document.getElementById('carrito-flotante');
+            let t = 0; 
+            let totalCant = 0;
+            lista.innerHTML = '';
+            
+            carrito.forEach(i => {
+                t += i.precio * i.cant;
+                totalCant += i.cant;
+                lista.innerHTML += `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom: 1px solid #f0f0f0; padding-bottom: 10px;">
+                    <span style="font-weight: bold;">${i.nombre}</span>
+                    <div class="controles-item">
+                        <button class="btn-mini btn-restar" onclick="restar('${i.nombre}')">−</button>
+                        <span class="cantidad-texto">${i.cant}</span>
+                        <button class="btn-mini btn-sumar" onclick="agregar('${i.nombre}', ${i.precio})">+</button>
+                    </div>
+                </div>`;
+            });
+
+            // Actualizar Totales
+            document.getElementById('total-pago').innerText = `Total: $${t.toLocaleString()}`;
+            document.getElementById('total-flotante').innerText = `$${t.toLocaleString()}`;
+            document.getElementById('cant-items-flotante').innerText = totalCant;
+
+            // Mostrar/Ocultar Barra Flotante
+            if (carrito.length > 0) {
+                barraFlotante.style.display = 'flex';
+            } else {
+                barraFlotante.style.display = 'none';
+            }
+        }
+
+        function enviarAlRestaurante() {
+            const nombre = document.getElementById('cliente-nombre').value;
+            const tel = document.getElementById('cliente-tel').value;
+            const dir = document.getElementById('cliente-dir').value;
+            if(!nombre || !tel || !dir || carrito.length === 0) return alert("Completa tus datos para el envío");
+
+            const id = Math.floor(1000 + Math.random() * 9000);
+            idPedidoActual = id;
+
+            const pedidos = JSON.parse(localStorage.getItem('gestion_pedidos')) || [];
+            pedidos.push({ 
+                id, cliente: nombre, telefono: tel, direccion: dir, 
+                metodo: document.getElementById('metodopago').value, 
+                nota: document.getElementById('cliente-nota').value, 
+                items: [...carrito], total: document.getElementById('total-pago').innerText, 
+                estado: "En preparación", tiempo: "30 - 45 min",
+                fecha: new Date().toLocaleTimeString() 
+            });
+            localStorage.setItem('gestion_pedidos', JSON.stringify(pedidos));
+
+            let msg = `✅ *PEDIDO #${id}*%0A👤 *Cliente:* ${nombre}%0A📍 *Dir:* ${dir}%0A💰 *TOTAL: ${document.getElementById('total-pago').innerText}*`;
+            window.open(`https://wa.me/573238004860?text=${msg}`); // CAMBIA TU NÚMERO
+            
+            document.getElementById('vista-menu').style.display = 'none';
+            document.getElementById('carrito-flotante').style.display = 'none';
+            document.getElementById('vista-estado').style.display = 'block';
+            document.getElementById('orden-id').innerText = `ORDEN #${id}`;
+            setInterval(revisarEstado, 3000);
+        }
+
+        function revisarEstado() {
+            const pedidos = JSON.parse(localStorage.getItem('gestion_pedidos')) || [];
+            const miP = pedidos.find(p => p.id === idPedidoActual);
+            if(miP) {
+                document.getElementById('estado-texto').innerText = miP.estado;
+                document.getElementById('tiempo-entrega').innerText = miP.tiempo;
+                const icono = document.getElementById('icono-estado');
+                if(miP.estado === "Enviado") icono.innerText = "🛵";
+                if(miP.estado === "Entregado") icono.innerText = "✅";
+            }
+        }
+        window.onload = render;
+    </script>
+</body>
+</html>
